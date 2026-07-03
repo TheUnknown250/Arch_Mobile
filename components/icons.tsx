@@ -405,6 +405,38 @@ const WalletIcon = (props: SvgProps) => (
   </Svg>
 );
 
+const PencilIcon = (props: SvgProps) => (
+  <Svg
+    width={24}
+    height={24}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    {...props}>
+    <Path d="M0 0h24v24H0z" stroke="none" />
+    <Path d="M4 20h4L18.5 9.5a2.828 2.828 0 1 0-4-4L4 16v4M13.5 6.5l4 4" />
+  </Svg>
+);
+
+const CheckIcon = (props: SvgProps) => (
+  <Svg
+    width={24}
+    height={24}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    {...props}>
+    <Path d="M0 0h24v24H0z" stroke="none" />
+    <Path d="m5 12 5 5L20 7" />
+  </Svg>
+);
+
 const XIcon = (props: SvgProps) => (
   <Svg
     width={24}
@@ -483,6 +515,8 @@ export {
   InfoCircleIcon,
   WalletIcon,
   ScanIcon,
+  PencilIcon,
+  CheckIcon,
   PhoneIcon,
   PlusIcon,
   RepeatIcon,

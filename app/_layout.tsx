@@ -194,6 +194,9 @@ const Layout = () => {
                 <Stack.Screen name="claim-cash-link" />
                 <Stack.Screen name="scan" />
                 <Stack.Screen name="swap" />
+                {/* Opened from the top-LEFT avatar, so it enters from the left
+                    (a normal push slides in from the right). */}
+                <Stack.Screen name="profile" options={{ animation: 'slide_from_left' }} />
                 <Stack.Screen name="deposit" options={{ presentation: 'modal' }} />
               </Stack.Protected>
               <Stack.Protected guard={!isAuthenticated}>

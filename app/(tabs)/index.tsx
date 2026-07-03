@@ -35,18 +35,19 @@ export default function App() {
       />
       <View className="gap-6 p-4">
         <View className="flex-row items-center justify-between">
-          <TouchableOpacity
-            activeOpacity={0.8}
-            className="w-min flex-row items-center gap-2 rounded-full bg-light p-1.5 pr-3"
-            onPress={() => dynamicClient.ui.auth.show()}>
-            <Image
-              source={require('../../assets/images/avatar.png')}
-              className="size-9 rounded-full bg-white"
-            />
-            <Text className="font-satoshiSemiBold text-lg capitalize text-white">
-              Welcome {username}!
-            </Text>
-          </TouchableOpacity>
+          <Link href="/profile" asChild>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              className="w-min flex-row items-center gap-2 rounded-full bg-light p-1.5 pr-3">
+              <Image
+                source={require('../../assets/images/avatar.png')}
+                className="size-9 rounded-full bg-white"
+              />
+              <Text className="font-satoshiSemiBold text-lg capitalize text-white">
+                Welcome {username}!
+              </Text>
+            </TouchableOpacity>
+          </Link>
           <Link href="/qr" asChild>
             <TouchableOpacity activeOpacity={0.8} className="flex-row items-center justify-end">
               <QrCodeIcon color="white" width={32} height={32} />
