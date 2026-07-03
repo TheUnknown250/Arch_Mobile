@@ -13,8 +13,12 @@ module.exports = {
         satoshiBold: ['Satoshi-Black', 'sans-serif'],
       },
       colors: {
-        primary: '#FFBB00',
-        light: '#36363620',
+        // Brand theme: linear-gradient(#12192b 17%, #2f578c). `primary` is the
+        // flat fallback (gradient's bottom blue) used for small accents; large
+        // surfaces use the <BrandGradient /> component directly.
+        primary: '#2f578c',
+        brandDark: '#12192b',
+        light: '#FFFFFF1F',
         success: '#4CAF50',
         error: '#F44336',
       },

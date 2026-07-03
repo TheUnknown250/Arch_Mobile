@@ -4,6 +4,7 @@ import WithArrowBack from '@/layout/WithArrowBack';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowRightIcon, QrCodeIcon, UserIcon } from '@/components/icons';
 import { makeAuthenticatedRequest } from '@/services/auth';
+import { useWallet } from '@/context/global-context';
 
 const Recipient = () => {
   const localSearchParams = useLocalSearchParams();
@@ -12,14 +13,19 @@ const Recipient = () => {
   console.log('payload', payload);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const { walletAddress } = useWallet();
 
   const handleResolveUser = async () => {
     try {
       setLoading(true);
-      const data = await makeAuthenticatedRequest('/api/resolve-user', {
-        method: 'POST',
-        body: { payload: recipient },
-      });
+      const data = await makeAuthenticatedRequest(
+        '/api/resolve-user',
+        {
+          method: 'POST',
+          body: { payload: recipient },
+        },
+        walletAddress
+      );
       console.log('Resolve user response:', data);
       router.push({
         pathname: '/amount',

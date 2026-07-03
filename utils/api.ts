@@ -1,9 +1,17 @@
 /**
- * API service for Mezo blockchain data
+ * API service for Arc blockchain data
  *
- * This service provides methods to fetch token transfers and other blockchain data
- * from the Mezo testnet explorer API.
+ * Reads token transfers and other blockchain data from Blockscout's hosted
+ * multichain API (api.blockscout.com), routed per-chain by chain ID:
+ *   https://api.blockscout.com/<chainId>/api/v2/...?apikey=<key>
+ *
+ * The Pro API key is issued against api.blockscout.com (not the self-hosted
+ * arcscan.app mirror), so every read must go through this host with `?apikey=`
+ * to get Pro rate limits. The response schema is the standard Blockscout v2
+ * schema, identical to the arcscan.app mirror except transfers are keyed by
+ * `transaction_hash` (arcscan additionally exposed a `tx_hash` alias).
  */
+import { arcTestnet } from './config';
 
 // Types based on the API response structure
 export interface TokenTransfer {
@@ -63,8 +71,14 @@ export interface ProcessedTransaction {
   };
 }
 
-class MezoApiService {
-  private baseUrl = 'https://api.explorer.test.mezo.org/api/v2';
+class ArcApiService {
+  // Blockscout hosted multichain API, routed by chain ID (kept in lockstep with
+  // the viem chain config so there's a single source of truth for the chain ID).
+  private baseUrl = `https://api.blockscout.com/${arcTestnet.id}/api/v2`;
+  // Optional: appended as `?apikey=` when present to unlock Pro rate limits.
+  // Absent in local/dev without the env var → requests still work at free-tier
+  // limits, so this stays a best-effort enhancement rather than a hard dependency.
+  private apiKey = process.env.EXPO_PUBLIC_BLOCKSCOUT_API_KEY;
 
   /**
    * Fetch token transfers for a specific address
@@ -74,18 +88,29 @@ class MezoApiService {
     tokenAddress: string,
     options: {
       type?: string;
-      filter?: string;
+      filter?: 'to' | 'from';
       page?: number;
     } = {}
   ): Promise<TokenTransfersResponse> {
     const params = new URLSearchParams({
       type: options.type || 'ERC-20',
-      filter: options.filter || 'to | from',
-      token: tokenAddress
+      token: tokenAddress,
     });
+
+    // `filter` is a single-value enum on Blockscout (`to` OR `from`); omitting it
+    // returns both directions, which is what we want by default. Sending the old
+    // `to | from` value 422s on api.blockscout.com, so only forward an explicit,
+    // valid filter when a caller actually asks to narrow the direction.
+    if (options.filter === 'to' || options.filter === 'from') {
+      params.append('filter', options.filter);
+    }
 
     if (options.page) {
       params.append('page', options.page.toString());
+    }
+
+    if (this.apiKey) {
+      params.append('apikey', this.apiKey);
     }
 
     const url = `${this.baseUrl}/addresses/${address}/token-transfers?${params.toString()}`;
@@ -94,15 +119,15 @@ class MezoApiService {
       const response = await fetch(url, {
         method: 'GET',
         headers: {
-          accept: 'application/json'
-        }
+          accept: 'application/json',
+        },
       });
 
       if (!response.ok) {
         if (response.status === 404) {
           return {
             items: [],
-            next_page_params: null
+            next_page_params: null,
           };
         }
         throw new Error(`API request failed: ${response.status} ${response.statusText}`);
@@ -124,7 +149,10 @@ class MezoApiService {
       const isReceiving = transfer.to.hash.toLowerCase() === walletAddress.toLowerCase();
 
       return {
-        hash: transfer.tx_hash,
+        // api.blockscout.com keys transfers by `transaction_hash`; the old
+        // arcscan.app mirror also exposed a `tx_hash` alias, so fall back to it
+        // to stay compatible if the base URL is ever pointed back at the mirror.
+        hash: transfer.transaction_hash ?? transfer.tx_hash,
         from: transfer.from.hash,
         to: transfer.to.hash,
         value: transfer.total.value,
@@ -134,8 +162,8 @@ class MezoApiService {
         tokenInfo: {
           decimals: parseInt(transfer.token.decimals),
           symbol: transfer.token.symbol,
-          name: transfer.token.name
-        }
+          name: transfer.token.name,
+        },
       };
     });
   }
@@ -153,4 +181,4 @@ class MezoApiService {
 }
 
 // Export singleton instance
-export const mezoApi = new MezoApiService();
+export const arcApi = new ArcApiService();

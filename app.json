@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Mezo Lite",
-    "slug": "mezo-lite",
+    "name": "Arch",
+    "slug": "arch",
     "version": "1.0.0",
-    "scheme": "mezolite",
+    "scheme": "arch",
     "platforms": [
       "ios",
       "android"
@@ -23,12 +23,12 @@
           "android": {
             "image": "./assets/splash-icon.png",
             "resizeMode": "cover",
-            "backgroundColor": "#FFBB00"
+            "backgroundColor": "#12192B"
           },
           "ios": {
             "image": "./assets/splash.png",
             "resizeMode": "cover",
-            "backgroundColor": "#FFBB00",
+            "backgroundColor": "#12192B",
             "enableFullScreenImage_legacy": true
           }
         }
@@ -70,26 +70,26 @@
     ],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.qudusayo.mezolite",
+      "bundleIdentifier": "com.qudusayo.arch",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#FFBB00"
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundColor": "#12192B"
       },
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
       ],
-      "package": "com.qudusayo.mezolite"
+      "package": "com.qudusayo.arch"
     },
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "2901a20f-5dcd-4f9f-b738-e9e11c58d0ae"
+        "projectId": "9dee6361-00b7-4eca-b60c-26b6b8e1a36a"
       }
     },
     "owner": "qudusayo"

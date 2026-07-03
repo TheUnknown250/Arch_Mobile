@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text } from 'react-native';
 import WithArrowBack from 'layout/WithArrowBack';
 import { InfoCircleIcon } from 'components/icons';
 import { Link } from 'expo-router';
+import PrimaryButton from 'components/primary-button';
 
 export default function CashLinkScreen() {
   return (
@@ -26,7 +27,7 @@ export default function CashLinkScreen() {
           <CashLinkStep
             step={3}
             title="Cash is received by your friend"
-            description="When they join Mezo lite"
+            description="When they join Arch"
             isLast
           />
         </View>
@@ -35,9 +36,7 @@ export default function CashLinkScreen() {
       {/* Next Button */}
       <View className="px-5 pb-5">
         <Link href="/amount?cashLink=true" asChild>
-          <TouchableOpacity className="items-center rounded-xl bg-primary py-4">
-            <Text className="font-satoshiSemiBold text-lg text-black">Next</Text>
-          </TouchableOpacity>
+          <PrimaryButton label="Next" />
         </Link>
       </View>
     </WithArrowBack>
@@ -48,7 +47,7 @@ const CashLinkStep = ({
   step,
   title,
   description,
-  isLast = false
+  isLast = false,
 }: {
   step: number;
   title: string;
@@ -59,10 +58,10 @@ const CashLinkStep = ({
     <View className="mb-5 flex-row items-center">
       <View className="mr-5 items-center">
         <View className="size-10 items-center justify-center rounded-full bg-primary">
-          <Text className="font-satoshiSemiBold text-lg text-black">{step}</Text>
+          <Text className="font-satoshiSemiBold text-lg text-white">{step}</Text>
         </View>
         {isLast ? null : (
-          <View className="absolute -bottom-6 h-0.5 w-11 flex-1 rotate-90  bg-black" />
+          <View className="absolute -bottom-6 h-0.5 w-11 flex-1 rotate-90 bg-black" />
         )}
       </View>
       <View className="flex-1 pt-2">

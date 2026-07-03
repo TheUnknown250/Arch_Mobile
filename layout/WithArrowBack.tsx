@@ -18,12 +18,17 @@ export default function WithArrowBack({
 
   const handleBack = () => {
     // If this screen was opened from a deep link (indicated by fromDeepLink param)
-    // or if we're at root level, navigate to home instead of going back
+    // or if we're at root level, navigate to home instead of going back.
     const fromDeepLink = params.fromDeepLink === 'true';
     const isAtRoot = segments.length <= 1;
-    
+
     if (fromDeepLink || isAtRoot) {
-      router.replace('/(tabs)');
+      // `dismissTo` pops the stack back down to the tabs route (which is already
+      // seeded below these screens), so the destination slides in from the left
+      // like a native back gesture. `router.replace` here would animate forward
+      // (slide in from the right) instead. Falls back to replace automatically if
+      // tabs isn't in the history.
+      router.dismissTo('/(tabs)');
     } else {
       router.back();
     }

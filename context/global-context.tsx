@@ -5,14 +5,24 @@ import React, {
   useEffect,
   useCallback,
   useRef,
-  ReactNode
+  ReactNode,
 } from 'react';
 import { ethers } from 'ethers';
 import { useReactiveClient } from '@dynamic-labs/react-hooks';
-import { dynamicClient } from '../utils/config';
-import { mezoApi } from '../utils/api';
-import { makeAuthenticatedRequest, getSessionToken } from '../services/auth';
+import { ARC_TESTNET_RPC_URL, dynamicClient } from '../utils/config';
+import { arcApi } from '../utils/api';
+import { USDC_ADDRESS, TRANSACTION_TOKENS } from '../utils/constants';
+import {
+  makeAuthenticatedRequest,
+  getSessionToken,
+  migrateLegacySession,
+  signInUser,
+  persistSession,
+} from '../services/auth';
 import { GlobalContextType, TokenBalance, Transaction, CashLink } from '../types';
+
+// Max bounded retries for a transient backend session-sync failure.
+const MAX_SESSION_RETRIES = 3;
 
 // Create Context
 const GlobalContext = createContext<GlobalContextType | undefined>(undefined);
@@ -25,22 +35,27 @@ interface GlobalProviderProps {
 
 export const GlobalProvider: React.FC<GlobalProviderProps> = ({
   children,
-  initialRpcUrl = 'https://rpc.test.mezo.org'
+  initialRpcUrl = ARC_TESTNET_RPC_URL,
 }) => {
   // Dynamic wallet integration
-  const { auth, wallets } = useReactiveClient(dynamicClient);
+  const { sdk, auth, wallets } = useReactiveClient(dynamicClient);
 
   // State
   const [balance, setBalance] = useState<TokenBalance | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
   const [balanceError, setBalanceError] = useState<string | null>(null);
-  const [tokenAddress, setTokenAddress] = useState<string>(
-    '0x118917a40FAF1CD7a13dB0Ef56C86De7973Ac503'
-  ); // Default token
+  const [tokenAddress, setTokenAddress] = useState<string>(USDC_ADDRESS); // Default token (Arc USDC)
   const [rpcUrl, setRpcUrl] = useState(initialRpcUrl);
   const [tokenContract, setTokenContract] = useState<ethers.Contract | null>(null);
   const [transactionRefreshTrigger, setTransactionRefreshTrigger] = useState(0);
   const balanceLoadingRef = useRef(false);
+
+  // Backend session state. This is the single source of truth for "the backend
+  // session is established", and it is what gates authenticated data fetching.
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  // Tracks which wallet we've launched a backend-session sync for, so we sync
+  // exactly once per wallet per app launch instead of on every render.
+  const syncedAddressRef = useRef<string | null>(null);
 
   // Transactions state
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -55,8 +70,146 @@ export const GlobalProvider: React.FC<GlobalProviderProps> = ({
 
   // Auto-extract wallet address from Dynamic
   const walletAddress = wallets.primary?.address || null;
-  const isConnected = !!auth.authenticatedUser;
+  // Use `auth.token` as the canonical "logged in" signal so this stays in lockstep
+  // with the navigation guard in the root layout.
+  const isConnected = !!auth.token;
   const user = auth.authenticatedUser;
+  // Keep the latest user in a ref so the session-sync effect can read fresh
+  // profile fields without taking the (frequently re-created) user object as a
+  // dependency, which would otherwise churn the effect on every JWT rotation.
+  const userRef = useRef(user);
+  userRef.current = user;
+
+  // Keep the backend session in sync with Dynamic's auth state. Driven by SDK
+  // readiness, login state, and wallet readiness (not one-off auth events), so it
+  // resolves correctly on a fresh login AND on a cold start that restored a
+  // session. The deps are intentionally STABLE scalars — `isConnected` (a boolean,
+  // unchanged by JWT rotation) and the `walletAddress` string — rather than the
+  // `auth.token`/`user` objects Dynamic re-creates on every push. That keeps the
+  // effect from re-running on benign reference churn, so the `cancelled` flag below
+  // is tripped only by a real change (logout / wallet switch / unmount) and never
+  // orphans an in-flight result. Retries happen inside the loop, not via re-runs.
+  useEffect(() => {
+    // Wait until Dynamic has finished restoring any persisted session. Before
+    // `sdk.loaded`, the token is null even for a logged-in user, so acting now
+    // would wrongly treat a returning user as logged out and wipe their session.
+    if (!sdk.loaded) return;
+
+    // Logged out: clear in-memory session state, but intentionally KEEP the
+    // persisted backend session. `/api/mobile-auth` is register-once (not
+    // idempotent), so a deleted token can never be re-issued for an
+    // already-registered wallet — deleting it would permanently brick the session
+    // on the next login. Keeping it lets the same user log back in and reuse it;
+    // a different account reads a different per-wallet SecureStore key, so it can
+    // never see this wallet's token.
+    if (!isConnected) {
+      syncedAddressRef.current = null;
+      setSessionToken(null);
+      setCashlinks([]);
+      return;
+    }
+
+    // Logged in, but the embedded wallet hasn't hydrated yet. Wait for it so we
+    // never register a session with a missing wallet address.
+    if (!walletAddress) return;
+
+    // Already launched a sync for this wallet this app launch.
+    if (syncedAddressRef.current === walletAddress) return;
+    syncedAddressRef.current = walletAddress;
+
+    let cancelled = false;
+
+    const establishSession = async () => {
+      // 1. Reuse this wallet's persisted session — no network call. Tokens are
+      //    keyed per wallet, so this can only ever return THIS wallet's token.
+      //    This is the cold-start / re-login happy path and works offline.
+      try {
+        let storedToken = await getSessionToken(walletAddress);
+        if (cancelled) return;
+        if (!storedToken) {
+          // One-time migration from the old single-slot storage scheme.
+          storedToken = await migrateLegacySession(walletAddress);
+          if (cancelled) return;
+        }
+        if (storedToken) {
+          setSessionToken(storedToken);
+          return;
+        }
+      } catch (err) {
+        console.error('Failed to read stored session:', err);
+        if (cancelled) return;
+      }
+
+      // 2. No usable session for this wallet — register. `/api/mobile-auth` is
+      //    not idempotent (HTTP 500 for an already-registered wallet), so we get
+      //    here only when there is genuinely no stored session for this account.
+      const username =
+        (userRef.current?.metadata as Record<string, string> | undefined)?.['Username'] ?? '';
+      const userData = {
+        username,
+        email: userRef.current?.email ?? '',
+        walletAddress,
+      };
+
+      // Register exactly once (retrying ONLY transient register failures). Once a
+      // token is issued we must never call signInUser again for this wallet — the
+      // endpoint is register-once, so re-calling would 500 and the issued token
+      // would be lost.
+      let session: Awaited<ReturnType<typeof signInUser>> | null = null;
+      for (let attempt = 0; attempt <= MAX_SESSION_RETRIES; attempt++) {
+        try {
+          const res = await signInUser(userData);
+          if (cancelled) return;
+          if (res.sessionToken) {
+            session = res;
+            break;
+          }
+          // 200 without a token — fall through to a bounded retry.
+        } catch (err) {
+          console.error('Failed to register backend session:', err);
+          if (cancelled) return;
+          // Fall through to a bounded retry.
+        }
+
+        // Back off before the next attempt (exponential), unless that was the last.
+        if (attempt < MAX_SESSION_RETRIES) {
+          await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
+          if (cancelled) return;
+        }
+      }
+
+      // Registration exhausted: leave syncedAddressRef set so we don't re-hit the
+      // non-idempotent endpoint on every JWT rotation. The session stays
+      // unestablished until the next real auth change or app relaunch.
+      if (!session?.sessionToken) return;
+
+      // Persist the issued token, retrying ONLY the SecureStore write — never the
+      // register. We only expose the session in memory once it is durably stored,
+      // so `makeAuthenticatedRequest` (which reads the token back from SecureStore)
+      // and the in-memory readiness flag never disagree.
+      for (let attempt = 0; attempt <= MAX_SESSION_RETRIES; attempt++) {
+        try {
+          await persistSession(userData, session);
+          if (cancelled) return;
+          setSessionToken(session.sessionToken);
+          return;
+        } catch (persistErr) {
+          console.error('Failed to persist backend session:', persistErr);
+          if (cancelled) return;
+          if (attempt < MAX_SESSION_RETRIES) {
+            await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
+            if (cancelled) return;
+          }
+        }
+      }
+    };
+
+    establishSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sdk.loaded, isConnected, walletAddress]);
 
   // Initialize token contract when addresses change
   useEffect(() => {
@@ -67,7 +220,7 @@ export const GlobalProvider: React.FC<GlobalProviderProps> = ({
         pollingInterval: 4000,
         batchMaxCount: 1,
         batchMaxSize: 1024,
-        batchStallTime: 100
+        batchStallTime: 100,
       });
 
       const contract = new ethers.Contract(
@@ -76,7 +229,7 @@ export const GlobalProvider: React.FC<GlobalProviderProps> = ({
           'function balanceOf(address) view returns (uint256)',
           'function decimals() view returns (uint8)',
           'function symbol() view returns (string)',
-          'event Transfer(address indexed from, address indexed to, uint256 value)'
+          'event Transfer(address indexed from, address indexed to, uint256 value)',
         ],
         provider
       );
@@ -111,19 +264,19 @@ export const GlobalProvider: React.FC<GlobalProviderProps> = ({
         const balancePromise = Promise.all([
           tokenContract.balanceOf(walletAddress),
           tokenContract.decimals(),
-          tokenContract.symbol()
+          tokenContract.symbol(),
         ]);
 
         const [balanceRaw, decimals, symbol] = (await Promise.race([
           balancePromise,
-          timeoutPromise
+          timeoutPromise,
         ])) as [bigint, number, string];
 
         const formatted = ethers.formatUnits(balanceRaw, decimals);
         setBalance({
           formatted,
           symbol,
-          raw: balanceRaw.toString()
+          raw: balanceRaw.toString(),
         });
       } catch (err) {
         console.error(`Balance fetch attempt ${retryCount + 1} failed:`, err);
@@ -184,18 +337,21 @@ export const GlobalProvider: React.FC<GlobalProviderProps> = ({
 
   // Fetch cashlinks from API
   const fetchCashLinks = useCallback(async () => {
+    if (!walletAddress) return;
     try {
       setCashlinksLoading(true);
       setCashlinksError(null);
 
-      const response = await makeAuthenticatedRequest('/api/cash-link', {
-        method: 'GET'
-      });
+      const response = await makeAuthenticatedRequest(
+        '/api/cash-link',
+        { method: 'GET' },
+        walletAddress
+      );
 
       // Convert the response format {<txHash>: <cashLink>} to CashLink array
       const cashlinksArray: CashLink[] = Object.entries(response).map(([txHash, cashLinkCode]) => ({
         transactionHash: txHash,
-        code: String(cashLinkCode)
+        code: String(cashLinkCode),
       }));
 
       setCashlinks(cashlinksArray);
@@ -207,49 +363,24 @@ export const GlobalProvider: React.FC<GlobalProviderProps> = ({
     } finally {
       setCashlinksLoading(false);
     }
-  }, []);
+  }, [walletAddress]);
 
-  // Auto-fetch cashlinks when user is authenticated and session is ready
+  // Auto-fetch cashlinks once the backend session is established. Gating on the
+  // session token (instead of polling for it) means the request never races
+  // ahead of authentication.
   useEffect(() => {
-    if (!isConnected) return;
+    if (!sessionToken) return;
+    fetchCashLinks();
+  }, [sessionToken, fetchCashLinks]);
 
-    let retryTimeout: ReturnType<typeof setTimeout> | null = null;
-    let cancelled = false;
-
-    // Check if session token is available before making request
-    const checkSessionAndFetch = async () => {
-      const sessionToken = await getSessionToken();
-      if (cancelled) return;
-      
-      if (sessionToken) {
-        fetchCashLinks();
-      } else {
-        // If session token is not ready yet, retry after a short delay
-        retryTimeout = setTimeout(async () => {
-          if (cancelled) return;
-          const retryToken = await getSessionToken();
-          if (retryToken && !cancelled) {
-            fetchCashLinks();
-          }
-        }, 500);
-      }
-    };
-
-    checkSessionAndFetch();
-
-    // Cleanup function
-    return () => {
-      cancelled = true;
-      if (retryTimeout) {
-        clearTimeout(retryTimeout);
-      }
-    };
-  }, [isConnected, fetchCashLinks]);
-
-  // Fetch transactions function
+  // Fetch transactions function. The activity feed spans every token in
+  // TRANSACTION_TOKENS (USDC + EURC), so we fetch each token's transfers in
+  // parallel and merge them into one chronological list. Per-token `tokenInfo`
+  // (symbol/decimals) rides along on each transfer, so the UI renders the right
+  // currency per row without any further lookups.
   const refreshTransactions = useCallback(
     async (isRefresh = false) => {
-      if (!walletAddress || !tokenAddress) {
+      if (!walletAddress) {
         setTransactionsLoading(false);
         setTransactionsRefreshing(false);
         return;
@@ -263,8 +394,18 @@ export const GlobalProvider: React.FC<GlobalProviderProps> = ({
         }
         setTransactionsError(null);
 
-        const response = await mezoApi.getTokenTransfers(walletAddress, tokenAddress);
-        const processedTxs = mezoApi.processTransactions(response.items, walletAddress);
+        // allSettled (not all): one token's request failing must not wipe out
+        // the other token's history.
+        const settled = await Promise.allSettled(
+          TRANSACTION_TOKENS.map((token) => arcApi.getTokenTransfers(walletAddress, token))
+        );
+
+        if (settled.every((r) => r.status === 'rejected')) {
+          throw (settled[0] as PromiseRejectedResult).reason;
+        }
+
+        const items = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value.items : []));
+        const processedTxs = arcApi.processTransactions(items, walletAddress);
         processedTxs.sort((a: Transaction, b: Transaction) => b.blockNumber - a.blockNumber);
         setTransactions(processedTxs);
       } catch (err) {
@@ -275,7 +416,7 @@ export const GlobalProvider: React.FC<GlobalProviderProps> = ({
         setTransactionsRefreshing(false);
       }
     },
-    [walletAddress, tokenAddress]
+    [walletAddress]
   );
 
   // Initial transactions fetch
@@ -366,7 +507,7 @@ export const GlobalProvider: React.FC<GlobalProviderProps> = ({
     cashlinksError,
     addCashLink,
     updateCashLink,
-    fetchCashLinks
+    fetchCashLinks,
   };
 
   return <GlobalContext.Provider value={contextValue}>{children}</GlobalContext.Provider>;
@@ -391,7 +532,7 @@ export const useTokenBalance = () => {
     balanceError,
     refreshBalance,
     clearBalance,
-    retryBalance
+    retryBalance,
   };
 };
 
@@ -405,7 +546,7 @@ export const useWallet = () => {
     isConnected,
     user,
     transactionRefreshTrigger,
-    triggerTransactionRefresh
+    triggerTransactionRefresh,
   } = useGlobalContext();
   return {
     walletAddress,
@@ -416,7 +557,7 @@ export const useWallet = () => {
     isConnected,
     user,
     transactionRefreshTrigger,
-    triggerTransactionRefresh
+    triggerTransactionRefresh,
   };
 };
 
@@ -427,7 +568,7 @@ export const useCashLinks = () => {
     cashlinksError,
     addCashLink,
     updateCashLink,
-    fetchCashLinks
+    fetchCashLinks,
   } = useGlobalContext();
   return {
     cashlinks,
@@ -435,7 +576,7 @@ export const useCashLinks = () => {
     cashlinksError,
     addCashLink,
     updateCashLink,
-    fetchCashLinks
+    fetchCashLinks,
   };
 };
 

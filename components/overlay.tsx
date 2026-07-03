@@ -1,5 +1,6 @@
 import { Canvas, DiffRect, rect, rrect } from '@shopify/react-native-skia';
 import { Dimensions, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { XIcon } from 'components/icons';
 import { useRouter } from 'expo-router';
 
@@ -21,6 +22,7 @@ const inner = rrect(
 
 export const Overlay = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   return (
     <View
@@ -33,7 +35,12 @@ export const Overlay = () => {
       <Pressable
         accessibilityRole="button"
         onPress={() => router.back()}
-        className="absolute right-5 top-5 size-11 items-center justify-center rounded-full bg-white shadow"
+        hitSlop={12}
+        // Positioned via style (not className) so the notch inset is respected:
+        // the scanner is full-bleed, so a static `top-5` would land under the
+        // status bar / Dynamic Island and be unreachable.
+        style={{ position: 'absolute', top: insets.top + 8, right: 20, zIndex: 10, elevation: 10 }}
+        className="size-11 items-center justify-center rounded-full bg-white shadow"
       >
         <XIcon color="#111827" width={20} height={20} />
       </Pressable>

@@ -1,9 +1,12 @@
 import { Image, Text, TouchableOpacity, View } from 'react-native';
-import React from 'react';
+import React, { useRef } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { dynamicClient } from 'utils/config';
+import type BottomSheet from '@gorhom/bottom-sheet';
+import AuthBottomSheet from 'components/bottom-sheets/auth-bottom-sheet';
 
 const Login = () => {
+  const authSheetRef = useRef<BottomSheet>(null);
+
   return (
     <SafeAreaView className="relative flex-1 items-start justify-end gap-3 p-4">
       <Image
@@ -27,10 +30,11 @@ const Login = () => {
       <Text className="font-satoshi text-xl text-white">Your complete all-in-one solution.</Text>
       <TouchableOpacity
         className="mx-auto w-full rounded-xl bg-white p-3"
-        onPress={() => dynamicClient.ui.auth.show()}
+        onPress={() => authSheetRef.current?.expand()}
       >
         <Text className="text-center font-satoshiMedium text-lg text-black">Get Started</Text>
       </TouchableOpacity>
+      <AuthBottomSheet sheetRef={authSheetRef} />
     </SafeAreaView>
   );
 };

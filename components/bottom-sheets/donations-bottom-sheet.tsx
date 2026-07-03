@@ -1,19 +1,20 @@
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import React, { useMemo, useState, useEffect } from 'react';
-import { View, Text, Image, TextInput, TouchableOpacity, Linking, Alert, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, Image, TextInput, TouchableOpacity, Linking, Alert, Platform } from 'react-native';
 import { useBottomSheetContext } from 'context/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cn } from 'utils';
 import { useReactiveClient } from '@dynamic-labs/react-hooks';
-import { dynamicClient } from 'utils/config';
-import { mezoTestnet } from 'app/confirm-cash-link';
+import { arcTestnet, dynamicClient } from 'utils/config';
 import { encodeFunctionData, Abi, getAddress } from 'viem';
 import { ethers } from 'ethers';
 import { ERC20_ABI, DONATION_ABI } from 'utils/abi';
-import { MUSD_ADDRESS } from 'utils/constants';
+import { USDC_ADDRESS, USDC_DECIMALS } from 'utils/constants';
 import { readContract, writeContract } from 'utils/contract-call';
 import * as Haptics from 'expo-haptics';
+import PrimaryButton from 'components/primary-button';
 
+// NOTE: arch deployment — does not exist on Arc Testnet. Redeploy the donation
+// contract on Arc and update this address before the donate flow will work.
 const DONATION_CONTRACT_ADDRESS = '0xcF29Ff894674775841F60Aa2a3c373DE27A8df2b';
 
 const DonationsBottomSheet = () => {
@@ -82,12 +83,12 @@ const DonationsBottomSheet = () => {
       setLoadingMessage('Connecting to wallet...');
 
       const publicClient = viem.createPublicClient({
-        chain: mezoTestnet
+        chain: arcTestnet,
       });
 
       const walletClient = await viem.createWalletClient({
-        chain: mezoTestnet,
-        wallet: primaryWallet
+        chain: arcTestnet,
+        wallet: primaryWallet,
       });
 
       if (!walletClient || !publicClient) {
@@ -98,14 +99,14 @@ const DonationsBottomSheet = () => {
 
       setLoadingMessage('Preparing permit signature...');
 
-      const amountInWei = BigInt(ethers.parseEther(amount.toString()));
-      
+      const amountInWei = BigInt(ethers.parseUnits(amount.toString(), USDC_DECIMALS));
+
       // Get nonce for permit
       const nonce = (await readContract(publicClient, {
-        address: MUSD_ADDRESS,
+        address: USDC_ADDRESS,
         abi: ERC20_ABI as Abi,
         functionName: 'nonces',
-        args: [walletClient.account.address]
+        args: [walletClient.account.address],
       })) as bigint;
 
       // Set deadline to 1 hour from now
@@ -115,8 +116,8 @@ const DonationsBottomSheet = () => {
       setLoadingMessage('Signing permit...');
 
       // Get token name for domain
-      const tokenName = await publicClient.readContract({
-        address: MUSD_ADDRESS,
+      const tokenName = (await publicClient.readContract({
+        address: USDC_ADDRESS,
         abi: [
           {
             inputs: [],
@@ -127,7 +128,7 @@ const DonationsBottomSheet = () => {
           },
         ],
         functionName: 'name',
-      }) as string;
+      })) as string;
 
       // Create permit signature using signTypedData
       // Note: viem should handle BigInt, but Dynamic Labs might need string conversion
@@ -136,8 +137,8 @@ const DonationsBottomSheet = () => {
         domain: {
           name: tokenName,
           version: '1',
-          chainId: mezoTestnet.id,
-          verifyingContract: getAddress(MUSD_ADDRESS),
+          chainId: arcTestnet.id,
+          verifyingContract: getAddress(USDC_ADDRESS),
         },
         types: {
           Permit: [
@@ -191,14 +192,14 @@ const DonationsBottomSheet = () => {
       const donateReceipt = await writeContract(publicClient, walletClient, {
         account: walletClient.account,
         to: DONATION_CONTRACT_ADDRESS,
-        chain: mezoTestnet,
+        chain: arcTestnet,
         data: encodedData,
         gas: 5000000n,
       });
       console.log('Donation receipt:', donateReceipt);
       if (donateReceipt.status === 'success') {
         setLoadingMessage('Donation successful!');
-        Alert.alert('Success', `Successfully donated ${amount} MUSD to ${selectedDonation.name}!`);
+        Alert.alert('Success', `Successfully donated ${amount} USDC to ${selectedDonation.name}!`);
         setCustomAmount('');
         setTimeout(() => {
           close('donations');
@@ -218,7 +219,7 @@ const DonationsBottomSheet = () => {
 
   const handleTermsPress = () => {
     // TODO: Add actual terms URL
-    Linking.openURL('https://testnet.mezo.org/terms');
+    Linking.openURL(`${process.env.EXPO_PUBLIC_WEB_URI}/terms`);
   };
 
   const handleClose = () => {
@@ -237,113 +238,84 @@ const DonationsBottomSheet = () => {
         className="px-5 pt-5"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 80 }}
         showsVerticalScrollIndicator={false}>
-          {selectedDonation ? (
-            <>
-              {/* Donation Image */}
-              <View className="mb-6 items-center">
-                <Image
-                  source={selectedDonation.image}
-                  className="h-48 w-full rounded-lg"
-                  resizeMode="cover"
-                />
-              </View>
-
-              {/* Donation Details */}
-              <View className="mb-8 flex-1">{selectedDonation.details}</View>
-
-              {/* Donation Form */}
-              <View className="mb-6">
-                <Text className="mb-4 font-satoshiSemiBold text-xl">Choose an amount</Text>
-
-                {/* Preset Amount Buttons */}
-                <View className="mb-4 flex-row flex-wrap gap-2.5">
-                  {presetAmounts.map((amount) => (
-                    <TouchableOpacity
-                      key={amount}
-                      onPress={() => handleAmountSelect(amount)}
-                      activeOpacity={0.8}
-                      className="rounded-xl bg-gray-200 px-3 py-1.5 min-w-16"
-                    >
-                      <Text className="font-satoshiMedium text-base text-gray-700">
-                        {amount} MUSD
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                {/* Custom Amount Input */}
-                <View className="mb-6">
-                  <View className="flex-row items-center rounded-lg border border-gray-300 bg-white">
-                    <TextInput
-                      value={customAmount}
-                      onChangeText={handleCustomAmountChange}
-                      placeholder="Enter amount"
-                      keyboardType="numeric"
-                      className="flex-1 font-satoshiRegular p-4 text-lg leading-tight text-black"
-                      placeholderTextColor="#9CA3AF"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                    <Text className="pr-4 font-satoshiSemiBold text-2xl text-black">MUSD</Text>
-                  </View>
-                </View>
-
-                {/* Terms of Use */}
-                <View className="mb-6 items-center">
-                  <Text className="text-center font-satoshiRegular text-sm text-gray-600">
-                    By contributing, you accept Mezo&apos;s{' '}
-                    <Text
-                      onPress={handleTermsPress}
-                      className="underline"
-                    >
-                      Terms of Use
-                    </Text>
-                  </Text>
-                </View>
-
-                {/* Contribute Button */}
-                <TouchableOpacity
-                  onPress={handleContribute}
-                  activeOpacity={0.8}
-                  disabled={!getDonationAmount() || getDonationAmount()! <= 0 || isLoading}
-                  className={cn(
-                    'w-full rounded-xl py-4',
-                    isLoading || !getDonationAmount() || getDonationAmount()! <= 0
-                      ? 'bg-gray-300'
-                      : 'bg-primary'
-                  )}
-                >
-                  {isLoading ? (
-                    <View className="flex-row items-center justify-center gap-3">
-                      <ActivityIndicator size="small" color="white" />
-                      <Text className="text-center font-satoshiSemiBold text-lg text-white">
-                        {loadingMessage || 'Processing...'}
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text
-                      className={cn(
-                        'text-center font-satoshiSemiBold text-lg',
-                        getDonationAmount() && getDonationAmount()! > 0
-                          ? 'text-white'
-                          : 'text-gray-500'
-                      )}
-                    >
-                      Contribute with MUSD
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </>
-          ) : (
-            <View className="items-center gap-2">
-              <Text className="text-sm">No donation selected</Text>
+        {selectedDonation ? (
+          <>
+            {/* Donation Image */}
+            <View className="mb-6 items-center">
+              <Image
+                source={selectedDonation.image}
+                className="h-48 w-full rounded-lg"
+                resizeMode="cover"
+              />
             </View>
-          )}
+
+            {/* Donation Details */}
+            <View className="mb-8 flex-1">{selectedDonation.details}</View>
+
+            {/* Donation Form */}
+            <View className="mb-6">
+              <Text className="mb-4 font-satoshiSemiBold text-xl">Choose an amount</Text>
+
+              {/* Preset Amount Buttons */}
+              <View className="mb-4 flex-row flex-wrap gap-2.5">
+                {presetAmounts.map((amount) => (
+                  <TouchableOpacity
+                    key={amount}
+                    onPress={() => handleAmountSelect(amount)}
+                    activeOpacity={0.8}
+                    className="min-w-16 rounded-xl bg-gray-200 px-3 py-1.5">
+                    <Text className="font-satoshiMedium text-base text-gray-700">
+                      {amount} USDC
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Custom Amount Input */}
+              <View className="mb-6">
+                <View className="flex-row items-center rounded-lg border border-gray-300 bg-white">
+                  <TextInput
+                    value={customAmount}
+                    onChangeText={handleCustomAmountChange}
+                    placeholder="Enter amount"
+                    keyboardType="numeric"
+                    className="font-satoshiRegular flex-1 p-4 text-lg leading-tight text-black"
+                    placeholderTextColor="#9CA3AF"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <Text className="pr-4 font-satoshiSemiBold text-2xl text-black">USDC</Text>
+                </View>
+              </View>
+
+              {/* Terms of Use */}
+              <View className="mb-6 items-center">
+                <Text className="font-satoshiRegular text-center text-sm text-gray-600">
+                  By contributing, you accept our{' '}
+                  <Text onPress={handleTermsPress} className="underline">
+                    Terms of Use
+                  </Text>
+                </Text>
+              </View>
+
+              {/* Contribute Button */}
+              <PrimaryButton
+                label="Contribute with USDC"
+                onPress={handleContribute}
+                loading={isLoading}
+                loadingLabel={loadingMessage || 'Processing...'}
+                disabled={!getDonationAmount() || getDonationAmount()! <= 0}
+              />
+            </View>
+          </>
+        ) : (
+          <View className="items-center gap-2">
+            <Text className="text-sm">No donation selected</Text>
+          </View>
+        )}
       </BottomSheetScrollView>
     </BottomSheet>
   );
 };
 
 export default DonationsBottomSheet;
-

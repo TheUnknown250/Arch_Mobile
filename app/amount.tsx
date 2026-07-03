@@ -6,6 +6,7 @@ import { cn } from 'utils';
 import WithArrowBack from 'layout/WithArrowBack';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTokenBalance } from 'context/global-context';
+import PrimaryButton from 'components/primary-button';
 
 export default function AmountInput() {
   const { balance } = useTokenBalance();
@@ -170,22 +171,11 @@ export default function AmountInput() {
         </View>
 
         {/* Continue Button */}
-        <TouchableOpacity
-          className={cn(
-            'items-center rounded-3xl py-4',
-            isAmountZero || exceedsBalance ? 'bg-gray-100' : 'bg-primary'
-          )}
+        <PrimaryButton
+          label="Continue"
           onPress={handleContinue}
           disabled={isAmountZero || exceedsBalance}
-          activeOpacity={0.8}>
-          <Text
-            className={cn(
-              'font-satoshiMedium text-lg',
-              isAmountZero || exceedsBalance ? 'text-gray-300' : 'text-black'
-            )}>
-            Continue
-          </Text>
-        </TouchableOpacity>
+        />
       </View>
     </WithArrowBack>
   );

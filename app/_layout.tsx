@@ -1,5 +1,6 @@
 import * as SplashScreen from 'expo-splash-screen';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { dynamicClient } from 'utils/config';
 import { useReactiveClient } from '@dynamic-labs/react-hooks';
@@ -8,14 +9,14 @@ import '../global.css';
 import { BottomSheetProvider } from 'context/bottom-sheet';
 import TransactionBottomSheet from 'components/bottom-sheets/tx-bottom-sheet';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { signInUser, signOutUser } from 'services/auth';
 import DepositOptionsBottomSheet from 'components/bottom-sheets/deposit-options-bottom-sheet';
 import DonationsBottomSheet from 'components/bottom-sheets/donations-bottom-sheet';
+import BrandGradient from 'components/brand-gradient';
 import * as Linking from 'expo-linking';
 
 SplashScreen.setOptions({
   duration: 1000,
-  fade: true
+  fade: true,
 });
 
 SplashScreen.preventAutoHideAsync();
@@ -25,38 +26,75 @@ const Layout = () => {
   const router = useRouter();
   const pendingTokenRef = useRef<string | null>(null);
 
+  // `auth.token` is Dynamic's source of truth for "is the user logged in". It is
+  // restored as part of `sdk.loaded`, whereas `wallets.primary` hydrates a beat
+  // later. Basing the route guard on the token (not the wallet) keeps a returning
+  // user from ever being bounced to the login screen mid-session.
+  const isAuthenticated = !!auth.token;
+  const walletReady = !!wallets.primary;
+
+  // Only reveal the app once the SDK has loaded AND, for a logged-in user, the
+  // primary wallet has finished restoring. Holding the splash across the
+  // token -> wallet hydration gap is what removes the login <-> dashboard flash.
+  const navReady = sdk.loaded && (!isAuthenticated || walletReady);
+
   useEffect(() => {
-    if (sdk.loaded) {
-      // auth.refreshUser()
+    if (navReady) {
       SplashScreen.hideAsync();
     }
+  }, [navReady]);
 
-    const handleAuthSuccess = async (user: any) => {
-      const { metadata, email } = user;
-      console.log("USER:", JSON.stringify(user));
-      const username = metadata['Username'] as string;
-      const wallet = wallets.primary?.address as string;
-      const userData = {
-        username,
-        email,
-        walletAddress: wallet
-      };
-      await signInUser(userData);
-    };
-    const handleLoggedOut = () => {
-      signOutUser();
-    };
+  // Hard safety net, armed unconditionally on mount: if the SDK never loads or
+  // the wallet never hydrates (init/network error), never strand the user on the
+  // splash screen. hideAsync is idempotent, so this composes with the navReady
+  // hide above.
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      SplashScreen.hideAsync();
+    }, 8000);
+    return () => clearTimeout(timeout);
+  }, []);
 
-    auth.on('authSuccess', handleAuthSuccess);
-    auth.on('loggedOut', handleLoggedOut);
+  // Once a logged-in user's wallet is set on a fresh (interactive) login, the
+  // splash is already gone, so we briefly show a loading overlay to cover the
+  // token -> wallet hydration gap instead of flashing an empty dashboard. The
+  // ref ensures a transient mid-session wallet refresh can't re-trigger it, and
+  // it is reset on logout so a second in-session login still gets the overlay.
+  const hasBeenReadyRef = useRef(false);
+  useEffect(() => {
+    if (walletReady) hasBeenReadyRef.current = true;
+    else if (!isAuthenticated) hasBeenReadyRef.current = false;
+  }, [walletReady, isAuthenticated]);
 
-    return () => {
-      auth.off('authSuccess', handleAuthSuccess);
-      auth.off('loggedOut', handleLoggedOut);
-    };
-  }, [sdk.loaded, auth, wallets.primary, router]);
+  const waitingForWallet =
+    sdk.loaded && isAuthenticated && !walletReady && !hasBeenReadyRef.current;
 
-  // Handle deep links for mezolite://token:<TOKEN>
+  // Post-interactive-login only. The SDK-loading window is intentionally NOT
+  // covered here: the native splash (held until `navReady`) owns that, so a
+  // logged-out user reloading the auth screen sees the splash resolve straight
+  // into the login page — never a spinner over it. The one gap the splash can't
+  // cover is a fresh interactive login: `auth.token` flips while the splash is
+  // already gone and the wallet hydrates a beat later, so we briefly cover that
+  // with an overlay instead of flashing an empty dashboard.
+  const appLoading = waitingForWallet;
+
+  // Don't trap the user behind the overlay forever if the SDK never loads or the
+  // wallet never hydrates. After a bounded wait, drop the overlay and let them
+  // into the app (login screen, or a degraded dashboard whose profile menu offers
+  // re-auth/sign-out) so they always have a way to act.
+  const [appLoadingExpired, setAppLoadingExpired] = useState(false);
+  useEffect(() => {
+    if (!appLoading) {
+      setAppLoadingExpired(false);
+      return;
+    }
+    const timeout = setTimeout(() => setAppLoadingExpired(true), 12000);
+    return () => clearTimeout(timeout);
+  }, [appLoading]);
+
+  const showAppLoading = appLoading && !appLoadingExpired;
+
+  // Handle deep links for arch://token:<TOKEN>
   useEffect(() => {
     const navigateToClaimCashLink = (token: string) => {
       // Navigate to home first to ensure proper back stack
@@ -74,12 +112,12 @@ const Layout = () => {
 
     const handleDeepLink = (event: { url: string }) => {
       const { url } = event;
-      
-      // Parse mezolite://token:<TOKEN> pattern
-      const tokenMatch = url.match(/mezolite:\/\/token:(.+)/);
+
+      // Parse arch://token:<TOKEN> pattern
+      const tokenMatch = url.match(/arch:\/\/token:(.+)/);
       if (tokenMatch && tokenMatch[1]) {
         const token = tokenMatch[1];
-        
+
         // If wallet is connected, navigate immediately
         if (wallets.primary) {
           navigateToClaimCashLink(token);
@@ -110,7 +148,7 @@ const Layout = () => {
     if (wallets.primary && pendingTokenRef.current) {
       const token = pendingTokenRef.current;
       pendingTokenRef.current = null;
-      
+
       // Navigate to home first to ensure proper back stack
       router.replace('/(tabs)');
       // Use requestAnimationFrame to ensure navigation completes before pushing
@@ -132,19 +170,25 @@ const Layout = () => {
         <BottomSheetProvider>
           <GestureHandlerRootView className="flex-2">
             <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Protected guard={!!wallets.primary}>
+              <Stack.Protected guard={isAuthenticated}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="qr" />
                 <Stack.Screen name="claim-cash-link" />
                 <Stack.Screen name="scan" />
+                <Stack.Screen name="deposit" options={{ presentation: 'modal' }} />
               </Stack.Protected>
-              <Stack.Protected guard={!wallets.primary}>
+              <Stack.Protected guard={!isAuthenticated}>
                 <Stack.Screen name="login" />
               </Stack.Protected>
             </Stack>
             <TransactionBottomSheet />
             <DepositOptionsBottomSheet />
             <DonationsBottomSheet />
+            {showAppLoading && (
+              <BrandGradient className="absolute inset-0 items-center justify-center">
+                <ActivityIndicator size="large" color="#FFFFFF" />
+              </BrandGradient>
+            )}
           </GestureHandlerRootView>
         </BottomSheetProvider>
       </GlobalProvider>

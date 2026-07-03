@@ -27,7 +27,7 @@ const Pay = () => {
             <LocationDollarIcon color="black" width={24} height={24} />
             <View>
               <Text className="font-satoshiMedium text-xl">Shareable Cash Link</Text>
-              <Text className="font-sans text-base leading-5">To any one not on Mezo lite yet</Text>
+              <Text className="font-sans text-base leading-5">To any one not on Arch yet</Text>
             </View>
           </TouchableOpacity>
         </View>

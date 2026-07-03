@@ -1,30 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import WithArrowBack from 'layout/WithArrowBack';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useReactiveClient } from '@dynamic-labs/react-hooks';
-import { dynamicClient } from 'utils/config';
-import { defineChain, encodeFunctionData, Abi, parseUnits } from 'viem';
+import { arcTestnet, dynamicClient } from 'utils/config';
+import { encodeFunctionData, Abi, parseUnits } from 'viem';
 import { ERC20_ABI } from 'utils/abi';
-import { MUSD_ADDRESS } from 'utils/constants';
+import { USDC_ADDRESS, USDC_DECIMALS } from 'utils/constants';
 import { readContract, writeContract } from 'utils/contract-call';
-
-export const mezoTestnet = defineChain({
-  id: 31611,
-  name: 'Mezo Testnet',
-  nativeCurrency: {
-    decimals: 18,
-    name: 'Bitcoin',
-    symbol: 'BTC',
-  },
-  rpcUrls: {
-    default: {
-      http: ['https://rpc.test.mezo.org'],
-      webSocket: ['wss://mezo-testnet.drpc.org'],
-    },
-  },
-});
+import PrimaryButton from 'components/primary-button';
 
 export default function ConfirmCashLink() {
   const localSearchParams = useLocalSearchParams();
@@ -65,11 +50,11 @@ export default function ConfirmCashLink() {
       setLoadingMessage('Connecting to wallet...');
 
       const publicClient = viem.createPublicClient({
-        chain: mezoTestnet,
+        chain: arcTestnet,
       });
 
       const walletClient = await viem.createWalletClient({
-        chain: mezoTestnet,
+        chain: arcTestnet,
         wallet: primaryWallet,
       });
 
@@ -82,13 +67,13 @@ export default function ConfirmCashLink() {
 
       // Check user's token balance
       const balance = (await readContract(publicClient, {
-        address: MUSD_ADDRESS,
+        address: USDC_ADDRESS,
         abi: ERC20_ABI as Abi,
         functionName: 'balanceOf',
         args: [walletClient.account.address],
       })) as bigint;
 
-      const transferAmount = parseUnits(amount.toString(), 18);
+      const transferAmount = parseUnits(amount.toString(), USDC_DECIMALS);
 
       if (balance < transferAmount) {
         setIsLoading(false);
@@ -102,8 +87,8 @@ export default function ConfirmCashLink() {
       // Perform direct ERC20 transfer
       const transferReceipt = await writeContract(publicClient, walletClient, {
         account: walletClient.account,
-        to: MUSD_ADDRESS,
-        chain: mezoTestnet,
+        to: USDC_ADDRESS,
+        chain: arcTestnet,
         data: encodeFunctionData({
           abi: ERC20_ABI as Abi,
           functionName: 'transfer',
@@ -147,7 +132,7 @@ export default function ConfirmCashLink() {
             ${amount}
           </Text>
           <Text className="smb-8 text-center font-satoshiSemiBold text-xl text-gray-400">
-            {amount} MUSD
+            {amount} USDC
           </Text>
         </View>
 
@@ -161,20 +146,12 @@ export default function ConfirmCashLink() {
               {amount} MUSD
             </Text>
           </View>
-          <TouchableOpacity
-            className={`items-center rounded-3xl py-4 ${isLoading ? 'bg-gray-400' : 'bg-primary'}`}
+          <PrimaryButton
+            label="Send"
             onPress={handleSend}
-            activeOpacity={0.8}
-            disabled={isLoading}>
-            {isLoading ? (
-              <View className="flex-row items-center gap-3">
-                <ActivityIndicator size="small" color="black" />
-                <Text className="font-satoshiMedium text-lg text-black">{loadingMessage}</Text>
-              </View>
-            ) : (
-              <Text className="font-satoshiMedium text-lg text-black">Send</Text>
-            )}
-          </TouchableOpacity>
+            loading={isLoading}
+            loadingLabel={loadingMessage}
+          />
         </View>
       </View>
     </WithArrowBack>

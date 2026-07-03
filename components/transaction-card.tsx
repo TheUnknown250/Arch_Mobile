@@ -1,6 +1,12 @@
 import { View, Text, TouchableOpacity } from 'react-native';
 import React from 'react';
-import { ArrowBigDownLinesIcon, ArrowBigUpLinesIcon, ReceiptDollarIcon } from './icons';
+import {
+  ArrowBigDownLinesIcon,
+  ArrowBigUpLinesIcon,
+  ReceiptDollarIcon,
+  UsdcIcon,
+  EurcIcon,
+} from './icons';
 import Shimmer from './shimmer';
 import { cn, formatAddress, formatAmount, formatDate } from 'utils';
 import { useBottomSheetContext } from 'context/bottom-sheet';
@@ -26,7 +32,13 @@ const TransactionCard = ({
 }) => {
   const { open } = useBottomSheetContext();
   const isCashLink = address.toLowerCase() === CASHLINK_ESCROW_ADDRESS.toLowerCase();
-  const isMezo = address.toLowerCase() === DONATION_RECIPIENT_ADDRESS.toLowerCase();
+  const isDonation = address.toLowerCase() === DONATION_RECIPIENT_ADDRESS.toLowerCase();
+  // Show the currency sign for the row's own token, not a hardcoded '$', now
+  // that the feed mixes USDC and EURC.
+  const currencySymbol = symbol === 'EURC' ? '€' : '$';
+  // Direction (send/receive) is the main tinted avatar; the token's coin mark
+  // sits as a small badge at the bottom-right.
+  const CoinIcon = symbol === 'EURC' ? EurcIcon : UsdcIcon;
 
   const handleOpenBottomSheet = () => {
     open('transaction', { transaction });
@@ -37,22 +49,27 @@ const TransactionCard = ({
       className="my-2 flex-row items-center justify-between gap-4"
       onPress={handleOpenBottomSheet}
       activeOpacity={0.8}>
-      <View
-        className={cn(
-          'size-12 flex-row items-center justify-center rounded-full',
-          isReceiving ? 'bg-success/25' : 'bg-error/25'
-        )}>
-        {isCashLink ? (
-          <ReceiptDollarIcon color={isReceiving ? '#4CAF50' : '#F44336'} />
-        ) : isReceiving ? (
-          <ArrowBigDownLinesIcon color="#4CAF50" />
-        ) : (
-          <ArrowBigUpLinesIcon color="#F44336" />
-        )}
+      <View className="relative size-12">
+        <View
+          className={cn(
+            'size-12 flex-row items-center justify-center rounded-full',
+            isReceiving ? 'bg-success/25' : 'bg-error/25'
+          )}>
+          {isCashLink ? (
+            <ReceiptDollarIcon color={isReceiving ? '#4CAF50' : '#F44336'} />
+          ) : isReceiving ? (
+            <ArrowBigDownLinesIcon color="#4CAF50" />
+          ) : (
+            <ArrowBigUpLinesIcon color="#F44336" />
+          )}
+        </View>
+        <View className="absolute -bottom-1 -right-1 rounded-full border-2 border-white bg-white">
+          <CoinIcon width={20} height={20} />
+        </View>
       </View>
       <View className="flex-1">
         <Text className="font-satoshiSemiBold text-lg">
-          {isMezo
+          {isDonation
             ? 'Donation'
             : isCashLink
               ? isReceiving
@@ -68,7 +85,9 @@ const TransactionCard = ({
             'font-satoshiSemiBold text-lg',
             isReceiving ? 'text-success' : 'text-error'
           )}>
-          {isReceiving ? '+' : '-'}${Number(formatAmount(amount, decimals)).toFixed(2)}
+          {isReceiving ? '+' : '-'}
+          {currencySymbol}
+          {Number(formatAmount(amount, decimals)).toFixed(2)}
         </Text>
       </View>
     </TouchableOpacity>

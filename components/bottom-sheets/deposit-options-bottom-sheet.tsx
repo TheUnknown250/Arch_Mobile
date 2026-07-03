@@ -26,12 +26,12 @@ const DepositOptionsBottomSheet = () => {
           description="Deposit manually using a wallet address"
           href="/"
         />
-        <DepositOptions
+        {/* <DepositOptions
           icon={LinkIcon}
           title="CashLink"
           description="Enter a cashlink to claim some money"
           href="/claim-cash-link"
-        />
+        /> */}
         <DepositOptions
           comingSoon
           icon={PremiumRight}

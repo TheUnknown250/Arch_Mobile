@@ -1,35 +1,21 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import WithArrowBack from 'layout/WithArrowBack';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import { UnlinkIcon } from 'components/icons';
 import { useReactiveClient } from '@dynamic-labs/react-hooks';
-import { dynamicClient } from 'utils/config';
-import { defineChain, encodeFunctionData, Abi, maxUint256, parseUnits } from 'viem';
+import { arcTestnet, dynamicClient } from 'utils/config';
+import { encodeFunctionData, Abi, maxUint256, parseUnits } from 'viem';
 import { CASHLINK_ESCROW_ABI, ERC20_ABI } from 'utils/abi';
-import { ethers, toUtf8Bytes, keccak256 } from 'ethers';
-import { CASHLINK_ESCROW_ADDRESS, MUSD_ADDRESS } from 'utils/constants';
+import { toUtf8Bytes, keccak256 } from 'ethers';
+import { CASHLINK_ESCROW_ADDRESS, USDC_ADDRESS, USDC_DECIMALS } from 'utils/constants';
 import { readContract, writeContract } from 'utils/contract-call';
 import { makeAuthenticatedRequest } from 'services/auth';
 import { useGlobalContext } from 'context/global-context';
-
-export const mezoTestnet = defineChain({
-  id: 31611,
-  name: 'Mezo Testnet',
-  nativeCurrency: {
-    decimals: 18,
-    name: 'Bitcoin',
-    symbol: 'BTC'
-  },
-  rpcUrls: {
-    default: {
-      http: ['https://rpc.test.mezo.org'],
-      webSocket: ['wss://mezo-testnet.drpc.org']
-    }
-  }
-});
+import BrandGradient from 'components/brand-gradient';
+import PrimaryButton from 'components/primary-button';
 
 export default function ConfirmCashLink() {
   const localSearchParams = useLocalSearchParams();
@@ -65,12 +51,12 @@ export default function ConfirmCashLink() {
       setLoadingMessage('Connecting to wallet...');
 
       const publicClient = viem.createPublicClient({
-        chain: mezoTestnet
+        chain: arcTestnet,
       });
 
       const walletClient = await viem.createWalletClient({
-        chain: mezoTestnet,
-        wallet: primaryWallet
+        chain: arcTestnet,
+        wallet: primaryWallet,
       });
 
       if (!walletClient || !publicClient) {
@@ -81,24 +67,24 @@ export default function ConfirmCashLink() {
       setLoadingMessage('Checking token allowance...');
 
       const allowance = (await readContract(publicClient, {
-        address: MUSD_ADDRESS,
+        address: USDC_ADDRESS,
         abi: ERC20_ABI as Abi,
         functionName: 'allowance',
-        args: [walletClient.account.address, CASHLINK_ESCROW_ADDRESS]
+        args: [walletClient.account.address, CASHLINK_ESCROW_ADDRESS],
       })) as bigint;
 
-      if (allowance < BigInt(parseUnits(cashAmount.toString(), 18))) {
+      if (allowance < parseUnits(cashAmount.toString(), USDC_DECIMALS)) {
         setLoadingMessage('Approving token spending...');
         // Approve unlimited allowance
         await writeContract(publicClient, walletClient, {
           account: walletClient.account,
-          to: MUSD_ADDRESS,
-          chain: mezoTestnet,
+          to: USDC_ADDRESS,
+          chain: arcTestnet,
           data: encodeFunctionData({
             abi: ERC20_ABI as Abi,
             functionName: 'approve',
-            args: [CASHLINK_ESCROW_ADDRESS, maxUint256]
-          })
+            args: [CASHLINK_ESCROW_ADDRESS, maxUint256],
+          }),
         });
       }
 
@@ -119,24 +105,28 @@ CLAIM HASH: ${claimHash}
       const createCashlinkReceipt = await writeContract(publicClient, walletClient, {
         account: walletClient.account,
         to: CASHLINK_ESCROW_ADDRESS,
-        chain: mezoTestnet,
+        chain: arcTestnet,
         data: encodeFunctionData({
           abi: CASHLINK_ESCROW_ABI,
           functionName: 'createCashlink',
-          args: [BigInt(ethers.parseEther(cashAmount.toString())), claimHash as `0x${string}`]
-        })
+          args: [parseUnits(cashAmount.toString(), USDC_DECIMALS), claimHash as `0x${string}`],
+        }),
       });
 
       if (createCashlinkReceipt.status === 'success') {
         setLoadingMessage('Transaction successful!');
 
-        await makeAuthenticatedRequest('/api/cash-link', {
-          method: 'POST',
-          body: {
-            code: claimCode,
-            transactionHash: createCashlinkReceipt.transactionHash
-          }
-        });
+        await makeAuthenticatedRequest(
+          '/api/cash-link',
+          {
+            method: 'POST',
+            body: {
+              code: claimCode,
+              transactionHash: createCashlinkReceipt.transactionHash,
+            },
+          },
+          primaryWallet.address
+        );
         // Optimistically add to local state then refresh from server
         addCashLink({ transactionHash: createCashlinkReceipt.transactionHash, code: claimCode });
         fetchCashLinks();
@@ -160,9 +150,9 @@ CLAIM HASH: ${claimHash}
         {/* Amount Section */}
         <View>
           <View className="flex-row items-start gap-2">
-            <View className="rounded-full bg-primary p-2">
-              <UnlinkIcon color="black" width={24} height={24} />
-            </View>
+            <BrandGradient className="rounded-full p-2">
+              <UnlinkIcon color="white" width={24} height={24} />
+            </BrandGradient>
             <View>
               <Text className="font-satoshiSemiBold text-4xl">Send to</Text>
               <Text className="-top-2 font-satoshiMedium text-xl text-black">Cash Link</Text>
@@ -175,7 +165,7 @@ CLAIM HASH: ${claimHash}
             ${cashAmount}
           </Text>
           <Text className="smb-8 text-center font-satoshiSemiBold text-xl text-gray-400">
-            {cashAmount} MUSD
+            {cashAmount} USDC
           </Text>
         </View>
 
@@ -189,21 +179,12 @@ CLAIM HASH: ${claimHash}
               {cashAmount} MUSD
             </Text>
           </View>
-          <TouchableOpacity
-            className={`items-center rounded-3xl py-4 ${isLoading ? 'bg-gray-400' : 'bg-primary'}`}
+          <PrimaryButton
+            label="Send"
             onPress={handleSend}
-            activeOpacity={0.8}
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <View className="flex-row items-center gap-3">
-                <ActivityIndicator size="small" color="black" />
-                <Text className="font-satoshiMedium text-lg text-black">{loadingMessage}</Text>
-              </View>
-            ) : (
-              <Text className="font-satoshiMedium text-lg text-black">Send</Text>
-            )}
-          </TouchableOpacity>
+            loading={isLoading}
+            loadingLabel={loadingMessage}
+          />
         </View>
       </View>
     </WithArrowBack>

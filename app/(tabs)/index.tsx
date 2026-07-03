@@ -8,7 +8,7 @@ import { useReactiveClient } from '@dynamic-labs/react-hooks';
 import TokenBalanceDisplay from 'components/token-balance';
 import TokenTransactions from 'components/token-transactions';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useBottomSheetContext } from 'context/bottom-sheet';
+import BrandGradient from 'components/brand-gradient';
 
 export default function App() {
   const { auth } = useReactiveClient(dynamicClient);
@@ -17,12 +17,16 @@ export default function App() {
   const username = useMemo(() => {
     return user?.metadata && ((user?.metadata as Record<string, string>)['Username'] as string);
   }, [user]);
-  const { open } = useBottomSheetContext();
 
   return (
-    <View
-      className="relative flex-1 bg-primary"
+    <BrandGradient
+      // Drive layout through `style`, not className. BrandGradient forwards
+      // `style` straight to the underlying LinearGradient, but NativeWind's
+      // className→style interop on this custom wrapper doesn't reliably merge
+      // when a `style` prop is also present — it was dropping `flex-1`, which
+      // collapsed the white "Recent Activity" panel below to zero height.
       style={{
+        flex: 1,
         paddingTop: insets.top,
       }}>
       <Image
@@ -35,7 +39,10 @@ export default function App() {
             activeOpacity={0.8}
             className="w-min flex-row items-center gap-2 rounded-full bg-light p-1.5 pr-3"
             onPress={() => dynamicClient.ui.auth.show()}>
-            <View className="size-9 rounded-full bg-white"></View>
+            <Image
+              source={require('../../assets/images/avatar.png')}
+              className="size-9 rounded-full bg-white"
+            />
             <Text className="font-satoshiSemiBold text-lg capitalize text-white">
               Welcome {username}!
             </Text>
@@ -53,17 +60,22 @@ export default function App() {
 
         <View className="flex-row justify-around gap-4">
           <ButtonControl icon={ScanIcon} label="Scan QR" href="/scan" />
-          <ButtonControl icon={PlusIcon} label="Deposit" href={() => open('depositOptions')} />
-          <ButtonControl icon={ArrowUpIcon} label="Withdraw" href="/amount" />
-          <ButtonControl icon={RepeatIcon} label="History" href="/history" />
+          <ButtonControl icon={PlusIcon} label="Deposit" href="/deposit" />
+          <ButtonControl icon={ArrowUpIcon} label="Transfer" href="/amount" />
+          <ButtonControl icon={RepeatIcon} label="Swap" href="/" />
         </View>
       </View>
       <View className="flex-1 rounded-t-3xl bg-white">
-        <View className="bg-transparent p-4">
+        <View className="flex-row items-center justify-between bg-transparent p-4">
           <Text className="font-satoshiSemiBold text-xl">Recent Activity</Text>
+          <Link href="/history" asChild>
+            <TouchableOpacity activeOpacity={0.8}>
+              <Text className="font-satoshiMedium text-sm text-primary">Show more</Text>
+            </TouchableOpacity>
+          </Link>
         </View>
         <TokenTransactions containerClassName="flex-1 h-full" />
       </View>
-    </View>
+    </BrandGradient>
   );
 }

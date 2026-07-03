@@ -1,15 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Text, View, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { Text, View, TextInput, Alert } from 'react-native';
 import WithArrowBack from 'layout/WithArrowBack';
 import { useReactiveClient } from '@dynamic-labs/react-hooks';
-import { dynamicClient } from 'utils/config';
-import { mezoTestnet } from 'app/confirm-cash-link';
+import { arcTestnet, dynamicClient } from 'utils/config';
 import { writeContract } from 'utils/contract-call';
 import { CASHLINK_ESCROW_ADDRESS } from 'utils/constants';
 import { CASHLINK_ESCROW_ABI } from 'utils/abi';
 import { encodeFunctionData } from 'viem';
-import { cn } from 'utils';
 import { useLocalSearchParams } from 'expo-router';
+import PrimaryButton from 'components/primary-button';
 
 const ClaimCashLink = () => {
   const localSearchParams = useLocalSearchParams();
@@ -48,12 +47,12 @@ const ClaimCashLink = () => {
       }
 
       const publicClient = viem.createPublicClient({
-        chain: mezoTestnet
+        chain: arcTestnet,
       });
 
       const walletClient = await viem.createWalletClient({
-        chain: mezoTestnet,
-        wallet: primaryWallet
+        chain: arcTestnet,
+        wallet: primaryWallet,
       });
 
       if (!walletClient || !publicClient) {
@@ -64,12 +63,12 @@ const ClaimCashLink = () => {
       const claimCashlinkReceipt = await writeContract(publicClient, walletClient, {
         account: walletClient.account,
         to: CASHLINK_ESCROW_ADDRESS,
-        chain: mezoTestnet,
+        chain: arcTestnet,
         data: encodeFunctionData({
           abi: CASHLINK_ESCROW_ABI,
           functionName: 'claim',
-          args: [claimCode.trim()]
-        })
+          args: [claimCode.trim()],
+        }),
       });
 
       console.log('Claim Cash Link Receipt', claimCashlinkReceipt);
@@ -106,24 +105,14 @@ const ClaimCashLink = () => {
             />
           </View>
 
-          <TouchableOpacity
-            className={cn(
-              'mt-auto flex-row items-center justify-center gap-2 rounded-3xl p-4',
-              isLoading || !claimCode.trim() ? 'bg-gray-300' : 'bg-primary'
-            )}
+          <PrimaryButton
+            className="mt-auto"
+            label="Claim Cash Link"
+            loadingLabel="Claiming..."
             onPress={handleClaimCashLink}
-            activeOpacity={0.8}
-            disabled={isLoading || !claimCode.trim()}
-          >
-            <Text
-              className={cn(
-                'font-satoshiSemiBold text-lg',
-                isLoading || !claimCode.trim() ? 'text-gray-500' : 'text-white'
-              )}
-            >
-              {isLoading ? 'Claiming...' : 'Claim Cash Link'}
-            </Text>
-          </TouchableOpacity>
+            loading={isLoading}
+            disabled={!claimCode.trim()}
+          />
         </View>
       </View>
     </WithArrowBack>

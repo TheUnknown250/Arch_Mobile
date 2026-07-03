@@ -4,6 +4,7 @@ import { NativeTabs, Icon, Label } from 'expo-router/unstable-native-tabs';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { WalletIcon, BoltIcon } from 'components/icons';
+import { BRAND_BLUE } from 'components/brand-gradient';
 
 const TabsLayout = () => {
   if (Platform.OS === 'ios') {
@@ -24,9 +25,8 @@ const TabsLayout = () => {
         <NativeTabs.Trigger
           name="more"
           options={{
-            role: 'more'
-          }}
-        >
+            role: 'more',
+          }}>
           <Label>More</Label>
         </NativeTabs.Trigger>
       </NativeTabs>
@@ -37,31 +37,26 @@ const TabsLayout = () => {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#FFBB00',
+        tabBarActiveTintColor: BRAND_BLUE,
         tabBarInactiveTintColor: '#999',
         tabBarStyle: {
           backgroundColor: '#fff',
           borderTopWidth: 1,
           borderTopColor: '#e0e0e0',
         },
-      }}
-    >
+      }}>
       <Tabs.Screen
         name="index"
         options={{
           title: 'Wallet',
-          tabBarIcon: ({ color, size }) => (
-            <WalletIcon width={size} height={size} color={color} />
-          ),
+          tabBarIcon: ({ color, size }) => <WalletIcon width={size} height={size} color={color} />,
         }}
       />
       <Tabs.Screen
         name="pay"
         options={{
           title: 'Pay',
-          tabBarIcon: ({ color, size }) => (
-            <BoltIcon width={size} height={size} color={color} />
-          ),
+          tabBarIcon: ({ color, size }) => <BoltIcon width={size} height={size} color={color} />,
         }}
       />
       <Tabs.Screen

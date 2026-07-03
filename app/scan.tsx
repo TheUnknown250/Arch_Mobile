@@ -1,6 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { AppState, Platform, StatusBar, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppState, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { Overlay } from 'components/overlay';
 import { useEffect, useRef } from 'react';
 import { router } from 'expo-router';
@@ -31,11 +30,15 @@ export default function Scan() {
   }, [permission?.granted, requestPermission]);
 
   if (!permission?.granted) {
-    return <SafeAreaView style={StyleSheet.absoluteFillObject} />;
+    return <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'black' }]} />;
   }
 
+  // A camera scanner is intentionally full-bleed: no SafeAreaView here, so the
+  // preview and the Skia overlay both fill the whole screen and line up with the
+  // `Dimensions.get('window')` geometry the overlay's mask is computed from. The
+  // close button handles its own safe-area inset instead.
   return (
-    <SafeAreaView style={StyleSheet.absoluteFillObject}>
+    <View style={StyleSheet.absoluteFillObject}>
       {Platform.OS === 'android' ? <StatusBar hidden /> : null}
       <CameraView
         style={StyleSheet.absoluteFillObject}
@@ -53,6 +56,6 @@ export default function Scan() {
         }}
       />
       <Overlay />
-    </SafeAreaView>
+    </View>
   );
 }

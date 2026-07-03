@@ -5,8 +5,10 @@ import { useBottomSheetContext } from 'context/bottom-sheet';
 import { useGlobalContext } from 'context/global-context';
 import { cn, formatAddress, formatAmount, formatDate } from 'utils';
 import { CASHLINK_ESCROW_ADDRESS } from 'utils/constants';
+import { ARC_TESTNET_EXPLORER_URL } from 'utils/config';
 import * as WebBrowser from 'expo-web-browser';
 import { CopyIcon, ShareIcon } from 'components/icons';
+import PrimaryButton from 'components/primary-button';
 
 const TransactionBottomSheet = () => {
   const { transactionBottomSheetRef, selectedTransaction } = useBottomSheetContext();
@@ -57,7 +59,7 @@ const TransactionBottomSheet = () => {
 
   const explorerUrl = useMemo(() => {
     if (!selectedTransaction) return undefined;
-    return `https://explorer.test.mezo.org/tx/${selectedTransaction.hash}`;
+    return `${ARC_TESTNET_EXPLORER_URL}/tx/${selectedTransaction.hash}`;
   }, [selectedTransaction]);
 
   const openInApp = async (url: string) => {
@@ -149,6 +151,9 @@ const TransactionBottomSheet = () => {
                       </Text>
                     </View>
                     <View className="flex-row items-center gap-4">
+                      <TouchableOpacity activeOpacity={0.8} onPress={copyCashLinkCode}>
+                        <CopyIcon color="black" width={24} height={24} />
+                      </TouchableOpacity>
                       <TouchableOpacity activeOpacity={0.8} onPress={shareCashLinkCode}>
                         <ShareIcon color="black" width={24} height={24} />
                       </TouchableOpacity>
@@ -159,12 +164,7 @@ const TransactionBottomSheet = () => {
             )}
 
             {!!explorerUrl && (
-              <TouchableOpacity
-                activeOpacity={0.8}
-                className="w-full rounded-lg bg-primary p-4"
-                onPress={() => openInApp(explorerUrl)}>
-                <Text className="self-center font-satoshiMedium text-base">View on explorer</Text>
-              </TouchableOpacity>
+              <PrimaryButton label="View on explorer" onPress={() => openInApp(explorerUrl)} />
             )}
           </>
         ) : (
