@@ -105,9 +105,11 @@ export default function ConfirmCashLink() {
       } else {
         setIsLoading(false);
         setLoadingMessage('');
+        alert('Transaction failed. Please try again.');
       }
     } catch (error) {
       console.error('Transaction failed:', error);
+      alert('Transaction failed. Please try again.');
     } finally {
       setIsLoading(false);
       setLoadingMessage('');

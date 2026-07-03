@@ -103,13 +103,15 @@ export default function AmountInput() {
         pathname: '/confirm-cash-link',
         params: { amount: amount },
       });
-    }
-
-    if (recipient) {
+    } else if (recipient) {
       router.push({
         pathname: '/confirm-transfer',
         params: { amount: amount, recipient: recipient, address: address },
       });
+    } else {
+      // Opened without a destination (e.g. a stale deep link) — a transfer
+      // needs a recipient before it can be confirmed, so collect one.
+      router.push('/recipient');
     }
   };
 

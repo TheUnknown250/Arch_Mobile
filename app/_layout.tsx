@@ -26,17 +26,35 @@ const Layout = () => {
   const router = useRouter();
   const pendingTokenRef = useRef<string | null>(null);
 
-  // `auth.token` is Dynamic's source of truth for "is the user logged in". It is
-  // restored as part of `sdk.loaded`, whereas `wallets.primary` hydrates a beat
-  // later. Basing the route guard on the token (not the wallet) keeps a returning
+  // `auth.token` is Dynamic's source of truth for "is the user logged in".
+  // Basing the route guard on the token (not the wallet) keeps a returning
   // user from ever being bounced to the login screen mid-session.
   const isAuthenticated = !!auth.token;
   const walletReady = !!wallets.primary;
 
-  // Only reveal the app once the SDK has loaded AND, for a logged-in user, the
-  // primary wallet has finished restoring. Holding the splash across the
+  // `sdk.loaded` and the restored `auth.token` live in SEPARATE reactive stores,
+  // synced from Dynamic's WebView bridge as independent messages, so on a cold
+  // start `loaded` can flip true a few frames before a persisted token lands.
+  // Treating that gap as "logged out" is what flashed the login screen under the
+  // splash fade. A present token settles auth immediately; the ABSENCE of one is
+  // only trusted after a short settle window past `sdk.loaded`, long enough for
+  // a trailing token message to arrive. Once settled, stays settled — mid-session
+  // logout must not re-hold the UI.
+  const [authSettled, setAuthSettled] = useState(false);
+  useEffect(() => {
+    if (!sdk.loaded || authSettled) return;
+    if (isAuthenticated) {
+      setAuthSettled(true);
+      return;
+    }
+    const timeout = setTimeout(() => setAuthSettled(true), 300);
+    return () => clearTimeout(timeout);
+  }, [sdk.loaded, isAuthenticated, authSettled]);
+
+  // Only reveal the app once auth state has settled AND, for a logged-in user,
+  // the primary wallet has finished restoring. Holding the splash across the
   // token -> wallet hydration gap is what removes the login <-> dashboard flash.
-  const navReady = sdk.loaded && (!isAuthenticated || walletReady);
+  const navReady = authSettled && (!isAuthenticated || walletReady);
 
   useEffect(() => {
     if (navReady) {
@@ -175,6 +193,7 @@ const Layout = () => {
                 <Stack.Screen name="qr" />
                 <Stack.Screen name="claim-cash-link" />
                 <Stack.Screen name="scan" />
+                <Stack.Screen name="swap" />
                 <Stack.Screen name="deposit" options={{ presentation: 'modal' }} />
               </Stack.Protected>
               <Stack.Protected guard={!isAuthenticated}>

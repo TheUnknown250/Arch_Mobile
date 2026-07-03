@@ -15,6 +15,16 @@ export const EURC_DECIMALS = 6;
 // (home "Recent Activity" + full History).
 export const TRANSACTION_TOKENS = [USDC_ADDRESS, EURC_ADDRESS];
 
+// StableSwapDEX v6 — a verified, permissionless Curve-style stablecoin AMM on
+// Arc Testnet (source: testnet.arcscan.app/address/0x61943D…39D). It is the only
+// open USDC/EURC venue on Arc Testnet today: Circle's own FxEscrow (StableFX)
+// requires an enterprise API key for quotes, and the UniswapV2 USDC/EURC pair
+// on-chain has zero reserves. Pool #1 is USDC/EURC (A=200, 4bps fee) and its id
+// comes from tokenToPid(EURC), verified on-chain — re-check it if the pool is
+// ever recreated.
+export const STABLESWAP_DEX_ADDRESS = '0x61943D78c488755d7126d86056B54bF55859039D';
+export const STABLESWAP_POOL_ID = 1n;
+
 // NOTE: The cash-link escrow and donation contracts below are the original Mezo
 // deployments and DO NOT exist on Arc Testnet. The direct USDC send flow works
 // on Arc as-is, but the cash-link and donation flows will revert until these are

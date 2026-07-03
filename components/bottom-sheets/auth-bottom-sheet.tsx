@@ -134,7 +134,12 @@ const AuthBottomSheet = ({ sheetRef }: AuthBottomSheetProps) => {
       enableDynamicSizing
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
-      android_keyboardInputMode="adjustResize"
+      // Must stay `adjustPan`: SDK 54 Android is always edge-to-edge, where the
+      // OS ignores the manifest's `adjustResize` and never resizes the window.
+      // With the prop set to `adjustResize` the sheet trusts that resize to lift
+      // it (it zeroes its own keyboard offset), so the keyboard just covers it.
+      // `adjustPan` makes the sheet translate itself by the keyboard height.
+      android_keyboardInputMode="adjustPan"
       onClose={resetState}
       backdropComponent={(props) => (
         <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} pressBehavior="close" />

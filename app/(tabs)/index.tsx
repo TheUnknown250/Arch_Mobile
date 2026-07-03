@@ -61,8 +61,8 @@ export default function App() {
         <View className="flex-row justify-around gap-4">
           <ButtonControl icon={ScanIcon} label="Scan QR" href="/scan" />
           <ButtonControl icon={PlusIcon} label="Deposit" href="/deposit" />
-          <ButtonControl icon={ArrowUpIcon} label="Transfer" href="/amount" />
-          <ButtonControl icon={RepeatIcon} label="Swap" href="/" />
+          <ButtonControl icon={ArrowUpIcon} label="Transfer" href="/recipient" />
+          <ButtonControl icon={RepeatIcon} label="Swap" href="/swap" />
         </View>
       </View>
       <View className="flex-1 rounded-t-3xl bg-white">

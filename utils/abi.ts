@@ -287,6 +287,68 @@ export const ERC20_ABI = [
   },
 ];
 
+// Minimal surface of StableSwapDEX v6 (see STABLESWAP_DEX_ADDRESS in
+// utils/constants.tsx): quote + swap + pool introspection. `swap` pulls tokenIn
+// via transferFrom, so it must be preceded by an ERC-20 approve to the DEX.
+export const STABLESWAP_ABI = [
+  // Custom errors: without these viem can't decode the revert selector, and the
+  // swap screen matches on the decoded name to explain quote failures.
+  { inputs: [], name: 'InvalidPair', type: 'error' },
+  { inputs: [], name: 'InvalidToken', type: 'error' },
+  { inputs: [], name: 'InvalidAmount', type: 'error' },
+  { inputs: [], name: 'InsufficientLiquidity', type: 'error' },
+  { inputs: [], name: 'SlippageExceeded', type: 'error' },
+  {
+    inputs: [
+      { internalType: 'uint256', name: 'id', type: 'uint256' },
+      { internalType: 'address', name: 'tokenIn', type: 'address' },
+      { internalType: 'uint256', name: 'amountIn', type: 'uint256' },
+    ],
+    name: 'getAmountOut',
+    outputs: [
+      { internalType: 'uint256', name: 'amountOut', type: 'uint256' },
+      { internalType: 'uint256', name: 'fee', type: 'uint256' },
+    ],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [
+      { internalType: 'uint256', name: 'id', type: 'uint256' },
+      { internalType: 'address', name: 'tokenIn', type: 'address' },
+      { internalType: 'uint256', name: 'amountIn', type: 'uint256' },
+      { internalType: 'uint256', name: 'minAmountOut', type: 'uint256' },
+    ],
+    name: 'swap',
+    outputs: [{ internalType: 'uint256', name: 'amountOut', type: 'uint256' }],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
+    inputs: [{ internalType: 'uint256', name: 'id', type: 'uint256' }],
+    name: 'getPool',
+    outputs: [
+      { internalType: 'address', name: 'token1', type: 'address' },
+      { internalType: 'uint8', name: 'decimals1', type: 'uint8' },
+      { internalType: 'uint256', name: 'A', type: 'uint256' },
+      { internalType: 'uint256', name: 'swapFee', type: 'uint256' },
+      { internalType: 'uint256', name: 'reserve0', type: 'uint256' },
+      { internalType: 'uint256', name: 'reserve1', type: 'uint256' },
+      { internalType: 'uint256', name: 'liquidityTotal', type: 'uint256' },
+      { internalType: 'bool', name: 'active', type: 'bool' },
+    ],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [{ internalType: 'address', name: '', type: 'address' }],
+    name: 'tokenToPid',
+    outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
+    stateMutability: 'view',
+    type: 'function',
+  },
+];
+
 export const DONATION_ABI = [
   {
     inputs: [
