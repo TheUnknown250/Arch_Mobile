@@ -1,6 +1,7 @@
-## Mezo Lite Mobile
+## Arch Mobile
 
-Self-custodial, mobile-first USDC wallet on Circle's Arc Testnet. Send, receive, and spend in USD (USDC) with fast, low-fee settlement; one-tap swap UX and cash-link flows.
+Self-custodial, mobile-first USDC wallet on Circle's Arc Testnet. 
+Send, receive, and spend in USD (USDC) with fast, low-fee settlement; one-tap swap UX and cash-link flows.
 
 ### Features
 
@@ -73,8 +74,8 @@ Configured in `utils/config.ts` via Dynamic Labs viem extension (Dynamic support
 ### Addresses
 
 - USDC (ERC20, **6 decimals**): `0x3600000000000000000000000000000000000000`
-- CashLink Escrow: `0xD60e914Ff6f3E86B3ACf060AF98152E38702fCcC` — ⚠️ original Mezo deployment; redeploy on Arc and update before the cash-link flow will work
-- Donation recipient (example): `0x6e80164ea60673D64d5d6228beb684a1274Bb017` — ⚠️ original Mezo deployment; redeploy on Arc
+- CashLink Escrow: `0xD60e914Ff6f3E86B3ACf060AF98152E38702fCcC` 
+- Donation recipient (example): `0x6e80164ea60673D64d5d6228beb684a1274Bb017` 
 
 Defined in `utils/constants.tsx`. Note Arc's native USDC gas token uses 18 decimals, but the ERC-20 USDC interface uses 6 — use `USDC_DECIMALS` for all transfer/allowance math.
 
